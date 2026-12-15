@@ -1,6 +1,7 @@
 #include "boot_validator.hpp"
 #include "fs_validator.hpp"
 #include "reader.hpp"
+#include "super_validator.hpp"
 #include "verdict.hpp"
 
 #include <cstdlib>
@@ -12,7 +13,8 @@ namespace {
 void print_usage() {
     std::cout << "Usage:\n"
               << "  imgcheck --fs <image_file> [--max-size <bytes>]\n"
-              << "  imgcheck --boot <image_file> [--max-size <bytes>]\n";
+              << "  imgcheck --boot <image_file> [--max-size <bytes>]\n"
+              << "  imgcheck --super <image_file> [--max-size <bytes>]\n";
 }
 
 } // namespace
@@ -29,6 +31,9 @@ int main(int argc, char* argv[]) {
             target_path = argv[++i];
         } else if (arg == "--boot" && i + 1 < argc) {
             mode = "boot";
+            target_path = argv[++i];
+        } else if (arg == "--super" && i + 1 < argc) {
+            mode = "super";
             target_path = argv[++i];
         } else if (arg == "--max-size" && i + 1 < argc) {
             max_size = std::strtoull(argv[++i], nullptr, 10);
@@ -64,6 +69,10 @@ int main(int argc, char* argv[]) {
         BootCheckOptions opts;
         opts.max_img_size = max_size;
         validate_boot_family(reader, opts, report);
+    } else if (mode == "super") {
+        SuperCheckOptions opts;
+        opts.max_super_size = max_size;
+        validate_super_image(reader, opts, report);
     }
 
     report.print_text(target_path);
