@@ -63,14 +63,3 @@ make clean && make
 - `imgcheck-linux-x86_64`
 - `imgcheck-termux-aarch64`
 
-## AFFT-Toolkit Integration Example
-
-./imgcheck --super "$WORK_DIR/super_repacked.img" --max-size "$SUPER_PART_SIZE"
-rc=$?
-
-if [ "$rc" -eq 2 ]; then
-  echo "ERROR: super_repacked.img failed validation (UNSAFE). Aborting before flash."
-  exit 1
-elif [ "$rc" -eq 1 ]; then
-  echo "WARNING: super_repacked.img reported CAUTION. Review checks above."
-fi
