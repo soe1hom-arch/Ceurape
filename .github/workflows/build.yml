@@ -55,7 +55,7 @@ jobs:
           rm -f imgcheck/src/*.o imgcheck/imgcheck imgcheck/imgcheck-termux-aarch64
           make -C imgcheck CXX="$NDK_CXX" \
                CXXFLAGS="-std=c++17 -O2 -fPIE -Wall -Wextra -Iinclude" \
-               LDFLAGS="-pie" \
+               LDFLAGS="-pie -static-libstdc++" \
                TARGET=imgcheck-termux-aarch64
 
       - name: Upload Termux aarch64 artifact
