@@ -1,0 +1,60 @@
+#include "fs_validator.hpp"
+#include "reader.hpp"
+#include "verdict.hpp"
+
+#include <cstdlib>
+#include <iostream>
+#include <string>
+
+namespace {
+
+void print_usage() {
+    std::cout << "Usage:\n"
+              << "  imgcheck --fs <image_file> [--max-size <bytes>]\n";
+}
+
+} // namespace
+
+int main(int argc, char* argv[]) {
+    std::string mode;
+    std::string target_path;
+    uint64_t max_size = 0;
+
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+        if (arg == "--fs" && i + 1 < argc) {
+            mode = "fs";
+            target_path = argv[++i];
+        } else if (arg == "--max-size" && i + 1 < argc) {
+            max_size = std::strtoull(argv[++i], nullptr, 10);
+        } else if (arg == "-h" || arg == "--help") {
+            print_usage();
+            return 0;
+        } else {
+            std::cerr << "Argumen tidak dikenal: " << arg << "\n";
+            print_usage();
+            return 2;
+        }
+    }
+
+    if (mode.empty() || target_path.empty()) {
+        print_usage();
+        return 2;
+    }
+
+    BinaryReader reader(target_path);
+    Report report;
+
+    if (!reader.is_open()) {
+        report.add(CheckLevel::FAIL, "OPEN_FAILED", "Tidak bisa membuka file: " + target_path);
+        report.print_text(target_path);
+        return report.exit_code();
+    }
+
+    FsCheckOptions opts;
+    opts.max_part_size = max_size;
+    validate_fs_or_sparse(reader, opts, report);
+
+    report.print_text(target_path);
+    return report.exit_code();
+}
