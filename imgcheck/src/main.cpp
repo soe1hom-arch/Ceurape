@@ -1,3 +1,4 @@
+#include "boot_validator.hpp"
 #include "fs_validator.hpp"
 #include "reader.hpp"
 #include "verdict.hpp"
@@ -10,7 +11,8 @@ namespace {
 
 void print_usage() {
     std::cout << "Usage:\n"
-              << "  imgcheck --fs <image_file> [--max-size <bytes>]\n";
+              << "  imgcheck --fs <image_file> [--max-size <bytes>]\n"
+              << "  imgcheck --boot <image_file> [--max-size <bytes>]\n";
 }
 
 } // namespace
@@ -24,6 +26,9 @@ int main(int argc, char* argv[]) {
         std::string arg = argv[i];
         if (arg == "--fs" && i + 1 < argc) {
             mode = "fs";
+            target_path = argv[++i];
+        } else if (arg == "--boot" && i + 1 < argc) {
+            mode = "boot";
             target_path = argv[++i];
         } else if (arg == "--max-size" && i + 1 < argc) {
             max_size = std::strtoull(argv[++i], nullptr, 10);
@@ -51,9 +56,15 @@ int main(int argc, char* argv[]) {
         return report.exit_code();
     }
 
-    FsCheckOptions opts;
-    opts.max_part_size = max_size;
-    validate_fs_or_sparse(reader, opts, report);
+    if (mode == "fs") {
+        FsCheckOptions opts;
+        opts.max_part_size = max_size;
+        validate_fs_or_sparse(reader, opts, report);
+    } else if (mode == "boot") {
+        BootCheckOptions opts;
+        opts.max_img_size = max_size;
+        validate_boot_family(reader, opts, report);
+    }
 
     report.print_text(target_path);
     return report.exit_code();
