@@ -179,12 +179,14 @@ void validate_ext4(BinaryReader& reader, const FsCheckOptions& opts, Report& rep
 
 void validate_erofs(BinaryReader& reader, const FsCheckOptions& opts, Report& report) {
     uint8_t blkszbits = 0;
+    uint16_t root_nid = 0;
     uint32_t blocks = 0;
     std::vector<uint8_t> bbuf;
 
     if (!reader.read_bytes(EROFS_SB_OFFSET + 0x0C, 1, bbuf) ||
         bbuf.empty() ||
-        !reader.read_u32_le(EROFS_SB_OFFSET + 0x20, blocks)) {
+        !reader.read_u16_le(EROFS_SB_OFFSET + 0x0E, root_nid) ||
+        !reader.read_u32_le(EROFS_SB_OFFSET + 0x24, blocks)) {
         report.add(CheckLevel::FAIL, "EROFS_SB_READ_ERR", "Gagal membaca superblock EROFS");
         return;
     }
@@ -201,7 +203,8 @@ void validate_erofs(BinaryReader& reader, const FsCheckOptions& opts, Report& re
 
     report.add(CheckLevel::PASS, "EROFS_MAGIC",
                "Terdeteksi EROFS (block_size=" + std::to_string(block_size) +
-               ", blocks=" + std::to_string(blocks) + ")");
+               ", blocks=" + std::to_string(blocks) +
+               ", root_nid=" + std::to_string(root_nid) + ")");
 
     if (expected_min_size > 0 && reader.size() < expected_min_size) {
         report.add(CheckLevel::FAIL, "EROFS_TRUNCATED",
