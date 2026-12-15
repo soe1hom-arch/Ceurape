@@ -2,7 +2,7 @@ CXX ?= g++
 CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra -Iinclude
 
 TARGET := imgcheck
-SRCS := src/main.cpp src/reader.cpp src/verdict.cpp src/fs_validator.cpp
+SRCS := src/main.cpp src/reader.cpp src/verdict.cpp src/fs_validator.cpp src/boot_validator.cpp
 OBJS := $(SRCS:.cpp=.o)
 
 all: $(TARGET)
