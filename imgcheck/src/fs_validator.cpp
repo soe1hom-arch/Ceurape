@@ -17,6 +17,9 @@ constexpr uint64_t EXT4_SB_OFFSET   = 0x400;
 constexpr uint32_t EROFS_SUPER_MAGIC = 0xE0F5E1E2;
 constexpr uint64_t EROFS_SB_OFFSET   = 0x400;
 
+constexpr uint32_t F2FS_SUPER_MAGIC = 0xF2F52010; //
+constexpr uint64_t F2FS_SB_OFFSET   = 0x400;      //
+
 void check_max_size(uint64_t actual_size, uint64_t max_part_size, Report& report) {
     if (max_part_size == 0) return;
     if (actual_size > max_part_size) {
@@ -217,6 +220,43 @@ void validate_erofs(BinaryReader& reader, const FsCheckOptions& opts, Report& re
     check_max_size(reader.size(), opts.max_part_size, report);
 }
 
+void validate_f2fs(BinaryReader& reader, const FsCheckOptions& opts, Report& report) {
+    uint32_t log_blocksize = 0;
+    uint32_t block_count_lo = 0;
+    uint32_t block_count_hi = 0;
+
+    if (!reader.read_u32_le(F2FS_SB_OFFSET + 0x10, log_blocksize) ||
+        !reader.read_u32_le(F2FS_SB_OFFSET + 0x24, block_count_lo) ||
+        !reader.read_u32_le(F2FS_SB_OFFSET + 0x28, block_count_hi)) { //
+        report.add(CheckLevel::FAIL, "F2FS_SB_READ_ERR", "Gagal membaca superblock F2FS");
+        return;
+    }
+
+    if (log_blocksize < 9 || log_blocksize > 16) {
+        report.add(CheckLevel::FAIL, "F2FS_BLKSZ_INVALID",
+                   "Nilai log_blocksize F2FS tidak wajar: " + std::to_string(log_blocksize));
+        return;
+    }
+
+    uint64_t block_size = 1ULL << log_blocksize;
+    uint64_t total_blocks = (static_cast<uint64_t>(block_count_hi) << 32) | block_count_lo;
+    uint64_t expected_min_size = block_size * total_blocks;
+
+    report.add(CheckLevel::PASS, "F2FS_MAGIC",
+               "Terdeteksi F2FS (block_size=" + std::to_string(block_size) +
+               ", blocks=" + std::to_string(total_blocks) + ")");
+
+    if (expected_min_size > 0 && reader.size() < expected_min_size) {
+        report.add(CheckLevel::FAIL, "F2FS_TRUNCATED",
+                   "Ukuran image (" + std::to_string(reader.size()) +
+                   ") lebih kecil dari ukuran filesystem F2FS (" + std::to_string(expected_min_size) + ")");
+    } else {
+        report.add(CheckLevel::PASS, "F2FS_SIZE_OK", "Ukuran image mencukupi struktur F2FS");
+    }
+
+    check_max_size(reader.size(), opts.max_part_size, report);
+}
+
 } // namespace
 
 void validate_fs_or_sparse(BinaryReader& reader, const FsCheckOptions& opts, Report& report) {
@@ -252,7 +292,15 @@ void validate_fs_or_sparse(BinaryReader& reader, const FsCheckOptions& opts, Rep
         return;
     }
 
+    uint32_t f2fs_magic = 0;
+    if (reader.has_range(F2FS_SB_OFFSET, 4) &&
+        reader.read_u32_le(F2FS_SB_OFFSET, f2fs_magic) &&
+        f2fs_magic == F2FS_SUPER_MAGIC) {
+        validate_f2fs(reader, opts, report);
+        return;
+    }
+
     report.add(CheckLevel::WARN, "UNKNOWN_FS_MAGIC",
-               "Magic sparse/EXT4/EROFS tidak dikenali pada offset standar");
+               "Magic sparse/EXT4/EROFS/F2FS tidak dikenali pada offset standar");
     check_max_size(reader.size(), opts.max_part_size, report);
 }
