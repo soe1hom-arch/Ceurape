@@ -1,10 +1,12 @@
+mkdir -p scripts
+
+cat <<'EOF' > scripts/check_image.sh
 #!/usr/bin/env sh
 set -u
 
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 REPO_ROOT="$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)"
 
-# Pencarian otomatis lokasi binary imgcheck (prioritas: env -> home Termux -> repo root -> sub-folder imgcheck)
 if [ -n "${IMGCHECK_BIN:-}" ]; then
     BIN="$IMGCHECK_BIN"
 elif [ -x "$HOME/imgcheck" ]; then
@@ -25,7 +27,7 @@ IMAGE_DIR="${IMAGE_DIR:-$HOME/storage/shared}"
 CUSTOM_ITEMS=""
 
 print_usage() {
-    cat <<'EOF'
+    cat <<'USAGE'
 Usage:
   check_image.sh [--dir <folder_img>] [--strict | --interactive] [--bin <path_imgcheck>]
   check_image.sh --item "<mode>:<nama_file>[:<max_size_bytes>]" [...]
@@ -39,7 +41,7 @@ Exit codes:
   0 : Semua image berstatus SAFE_CANDIDATE (tidak ada WARN maupun FAIL)
   1 : Ada image berstatus CAUTION (WARN) dan tidak ada FAIL (atau dihentikan dalam --strict)
   2 : Ada image berstatus UNSAFE (FAIL) atau error eksekusi/argumen
-EOF
+USAGE
 }
 
 while [ "$#" -gt 0 ]; do
@@ -89,8 +91,6 @@ if [ ! -x "$BIN" ]; then
     exit 2
 fi
 
-# Daftar partisi default (format per baris: mode:filename:max_size_bytes)
-# Kosongkan max_size_bytes jika tidak ingin membatasi ukuran maksimum.
 DEFAULT_ITEMS="--boot:boot.img:
 --boot:init_boot.img:
 --fs:system.img:
@@ -113,7 +113,6 @@ count_skipped=0
 IFS='
 '
 for entry in $ITEMS; do
-    # Lewati baris kosong
     [ -n "$entry" ] || continue
 
     mode="$(printf '%s' "$entry" | cut -d':' -f1)"
@@ -195,3 +194,8 @@ elif [ "$count_caution" -gt 0 ]; then
 else
     exit 0
 fi
+EOF
+
+chmod +x scripts/check_image.sh
+git add scripts/check_image.sh
+git update-index --chmod=+x scripts/check_image.sh
