@@ -1,6 +1,7 @@
 #include "fs_validator.hpp"
 
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -181,8 +182,9 @@ void validate_erofs(BinaryReader& reader, const FsCheckOptions& opts, Report& re
     uint32_t blocks = 0;
     std::vector<uint8_t> bbuf;
 
-    if (!reader.read_bytes(EROFS_SB_OFFSET + 0x04, 1, bbuf) ||
-        !reader.read_u32_le(EROFS_SB_OFFSET + 0x24, blocks)) {
+    if (!reader.read_bytes(EROFS_SB_OFFSET + 0x0C, 1, bbuf) ||
+        bbuf.empty() ||
+        !reader.read_u32_le(EROFS_SB_OFFSET + 0x20, blocks)) {
         report.add(CheckLevel::FAIL, "EROFS_SB_READ_ERR", "Gagal membaca superblock EROFS");
         return;
     }
