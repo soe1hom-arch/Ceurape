@@ -63,3 +63,6 @@ make clean && make
 - `imgcheck-linux-x86_64`
 - `imgcheck-termux-aarch64`
 
+## License
+
+License [Apache 2.0](https://github.com/soe1hom-arch/imgcheck/blob/main/LICENSE)
