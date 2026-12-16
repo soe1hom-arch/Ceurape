@@ -42,17 +42,18 @@ A C++17 integrity and structure validator for Android firmware partition images 
 │       └── reader.cpp
 │       └── super_validator.cpp
 │       └── verdict.cpp
+├── Makefile
 ├── scripts/
 |   └── check_image.sh
-├── Makefile
+|
 └── README.md
 ```
 
 ## Local Build
 
-### Linux / Termux
-
-make clean && make
+#### Linux / Termux
+bash
+```make clean && make```
 
 ### Running the Binary
 
@@ -60,12 +61,11 @@ make clean && make
 ./imgcheck --fs /path/to/system.img --max-size 2147483648
 ./imgcheck --boot /path/to/boot.img
 ./imgcheck --super /path/to/super.img --max-size 8589934592
-
-### Batch Validation via Script
-
-./scripts/check_image.sh --bin ./imgcheck --dir /path/to/images --strict
-
 > On **Termux**, place the binary inside the Termux home directory (for example `~/imgcheck/`) and run `chmod +x` before executing it.
+
+### Batch Validation via SScript
+bash
+```./scripts/check_image.sh --bin ./imgcheck --dir /path/to/images --strict```
 
 ## GitHub Actions Builds
 
