@@ -9,6 +9,7 @@ A C++17 integrity and structure validator for Android firmware partition images 
   - **Android Sparse (`0xed26ff3a`)**: Validates header fields, block size, chunk headers (`RAW`, `FILL`, `DONT_CARE`, `CRC32`), and total chunk block counts against the header.
   - **EXT4 (`0xef53` at `0x438`)**: Checks block size, block counts, and image size against the declared filesystem size.
   - **EROFS (`0xe0f5e1e2` at `0x400`)**: Checks `blkszbits`, block counts, and image size against the EROFS superblock.
+  - **F2FS (`0xf2f52010` at `0x400`)**: Checks `log_blocksize`, block counts, and image size against the F2FS superblock.
 - **Boot Family (`--boot`)**:
   - Detects `ANDROID!` (`boot`, `init_boot`, `recovery`) and `VNDRBOOT` (`vendor_boot`) headers, validates page sizes, and checks component bounds against file size.
 - **Super Family (`--super`)**:
@@ -22,25 +23,30 @@ A C++17 integrity and structure validator for Android firmware partition images 
 
 ## Project Layout
 
-imgcheck/
+```text
+.
 ├── .github/
 │   └── workflows/
 │       └── build.yml
-├── include/
-│   ├── boot_validator.hpp
-│   ├── fs_validator.hpp
-│   ├── reader.hpp
-│   ├── super_validator.hpp
-│   └── verdict.hpp
-├── src/
-│   ├── boot_validator.cpp
-│   ├── fs_validator.cpp
-│   ├── main.cpp
-│   ├── reader.cpp
-│   ├── super_validator.cpp
-│   └── verdict.cpp
+├── imangecheck/
+|   └── include/
+│       └── boot_validator.hpp
+│       └── fs_validator.hpp
+│       └── reader.hpp
+│       └── super_validator.hpp
+│       └── verdict.hpp
+|   └── src/
+│       └── boot_validator.cpp
+│       └── fs_validator.cpp
+│       └── main.cpp
+│       └── reader.cpp
+│       └── super_validator.cpp
+│       └── verdict.cpp
+├── scripts/
+|   └── check_image.sh
 ├── Makefile
 └── README.md
+```
 
 ## Local Build
 
@@ -54,6 +60,10 @@ make clean && make
 ./imgcheck --fs /path/to/system.img --max-size 2147483648
 ./imgcheck --boot /path/to/boot.img
 ./imgcheck --super /path/to/super.img --max-size 8589934592
+
+### Batch Validation via Script
+
+./scripts/check_image.sh --bin ./imgcheck --dir /path/to/images --strict
 
 > On **Termux**, place the binary inside the Termux home directory (for example `~/imgcheck/`) and run `chmod +x` before executing it.
 
