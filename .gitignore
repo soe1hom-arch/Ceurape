@@ -1,0 +1,45 @@
+# Compiled object files, static/shared libraries, and binaries
+*.o
+*.obj
+*.lo
+*.la
+*.a
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+
+# Local build output directories
+build/
+out/
+dist/
+cmake-build-*/
+
+# Firmware images and extracted partition payloads
+*.img
+*.bin
+*.sparse
+*.ext4
+*.erofs
+*.f2fs
+*.lz4
+*.zst
+*.tar
+*.tar.gz
+*.tgz
+*.zip
+
+# Editor, IDE, and OS temporary files
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Logs and temporary test artifacts
+*.log
+tmp/
+temp/
