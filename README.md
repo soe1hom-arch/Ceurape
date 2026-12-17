@@ -2,7 +2,7 @@
 
 # *Ceurape*
 
-A C++17 integrity and structure validator for Android firmware partition images after unpacking or repacking, designed for integration with **[AFFT-Toolkit](https://github.com/soe1hom-arch/AFFT-Toolkit)** prior to flashing.
+A C++17 structural and integrity validator that checks unpacked or repacked Android firmware partition images before flashing, engineered for seamless integration with [AFFT-Toolkit](https://github.com/soe1hom-arch/AFFT-Toolkit) , alongside broader workflows
 
 ## Features
 
@@ -66,8 +66,8 @@ bash
 `./Ceurape --fs /path/to/system.img --max-size 2147483648`
 `./Ceurape --boot /path/to/boot.img`
 `./Ceurape --super /path/to/super.img --max-size 8589934592`
-> On Termux, place the binary inside the Termux home directory (for example ~/Ceurape/) and run chmod +x before executing it.
-> 
+> On Termux, place the binary inside the Termux home directory (for example ~/Ceurape/) and run chmod +x before executing it. 
+
 ### Batch Validation via Script
 bash
 `./scripts/check_image.sh --bin ./Ceurape --dir /path/to/images --strict`
