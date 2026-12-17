@@ -7,18 +7,18 @@ set -u
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 REPO_ROOT="$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)"
 
-if [ -n "${IMGCHECK_BIN:-}" ]; then
-    BIN="$IMGCHECK_BIN"
-elif [ -x "$HOME/imgcheck" ]; then
-    BIN="$HOME/imgcheck"
-elif [ -x "$HOME/imgcheck/imgcheck" ]; then
-    BIN="$HOME/imgcheck/imgcheck"
-elif [ -x "$REPO_ROOT/imgcheck" ]; then
-    BIN="$REPO_ROOT/imgcheck"
-elif [ -x "$REPO_ROOT/imgcheck/imgcheck" ]; then
-    BIN="$REPO_ROOT/imgcheck/imgcheck"
+if [ -n "${Ceurape_BIN:-}" ]; then
+    BIN="$Ceurape_BIN"
+elif [ -x "$HOME/Ceurape" ]; then
+    BIN="$HOME/Ceurape"
+elif [ -x "$HOME/Ceurape/Ceurape" ]; then
+    BIN="$HOME/Ceurape/Ceurape"
+elif [ -x "$REPO_ROOT/Ceurape" ]; then
+    BIN="$REPO_ROOT/Ceurape"
+elif [ -x "$REPO_ROOT/Ceurape/Ceurape" ]; then
+    BIN="$REPO_ROOT/Ceurape/Ceurape"
 else
-    BIN="$HOME/imgcheck"
+    BIN="$HOME/Ceurape"
 fi
 
 STRICT_MODE=0
@@ -29,7 +29,7 @@ CUSTOM_ITEMS=""
 print_usage() {
     cat <<'USAGE'
 Usage:
-  check_image.sh [--dir <folder_img>] [--strict | --interactive] [--bin <path_imgcheck>]
+  check_image.sh [--dir <folder_img>] [--strict | --interactive] [--bin <path_Ceurape>]
   check_image.sh --item "<mode>:<nama_file>[:<max_size_bytes>]" [...]
 
 Contoh:
@@ -86,8 +86,8 @@ while [ "$#" -gt 0 ]; do
 done
 
 if [ ! -x "$BIN" ]; then
-    echo "[ERROR] Binary imgcheck tidak ditemukan atau belum executable: $BIN" >&2
-    echo "        Jalankan: chmod +x \"$BIN\" atau tentukan lewat --bin / IMGCHECK_BIN" >&2
+    echo "[ERROR] Binary Ceurape tidak ditemukan atau belum executable: $BIN" >&2
+    echo "        Jalankan: chmod +x \"$BIN\" atau tentukan lewat --bin / Ceurape_BIN" >&2
     exit 2
 fi
 
