@@ -1,4 +1,4 @@
-name: Build imgcheck
+name: Build Ceurape
 
 on:
   push:
@@ -20,17 +20,17 @@ jobs:
 
       - name: Build Linux x86_64 binary
         run: |
-          rm -f imgcheck/src/*.o imgcheck/imgcheck imgcheck/imgcheck-linux-x86_64
-          make -C imgcheck CXX=g++ TARGET=imgcheck-linux-x86_64
+          rm -f Ceurape/src/*.o Ceurape/Ceurape Ceurape/Ceurape-linux-x86_64
+          make -C Ceurape CXX=g++ TARGET=Ceurape-linux-x86_64
 
       - name: Verify CLI help
-        run: ./imgcheck/imgcheck-linux-x86_64 --help
+        run: ./Ceurape/Ceurape-linux-x86_64 --help
 
       - name: Upload Linux x86_64 artifact
         uses: actions/upload-artifact@v7
         with:
-          name: imgcheck-linux-x86_64
-          path: imgcheck/imgcheck-linux-x86_64
+          name: Ceurape-linux-x86_64
+          path: Ceurape/Ceurape-linux-x86_64
 
   build-termux-aarch64:
     runs-on: ubuntu-latest
@@ -52,14 +52,14 @@ jobs:
         run: |
           TOOLCHAIN_BIN="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           NDK_CXX="$TOOLCHAIN_BIN/aarch64-linux-android24-clang++"
-          rm -f imgcheck/src/*.o imgcheck/imgcheck imgcheck/imgcheck-termux-aarch64
-          make -C imgcheck CXX="$NDK_CXX" \
+          rm -f Ceurape/src/*.o Ceurape/Ceurape Ceurape/Ceurape-termux-aarch64
+          make -C Ceurape CXX="$NDK_CXX" \
                CXXFLAGS="-std=c++17 -O2 -fPIE -Wall -Wextra -Iinclude" \
                LDFLAGS="-pie -static-libstdc++" \
-               TARGET=imgcheck-termux-aarch64
+               TARGET=Ceurape-termux-aarch64
 
       - name: Upload Termux aarch64 artifact
         uses: actions/upload-artifact@v7
         with:
-          name: imgcheck-termux-aarch64
-          path: imgcheck/imgcheck-termux-aarch64
+          name: Ceurape-termux-aarch64
+          path: Ceurape/Ceurape-termux-aarch64
