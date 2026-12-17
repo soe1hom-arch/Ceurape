@@ -19,11 +19,24 @@ void check_max_size(uint64_t actual_size, uint64_t max_img_size, Report& report)
     if (actual_size > max_img_size) {
         report.add(CheckLevel::FAIL, "BOOT_SIZE_OVERFLOW",
                    "Ukuran image (" + std::to_string(actual_size) +
-                   ") melebihi batas (" + std::to_string(max_img_size) + ")");
+                   " B) melebihi batas (" + std::to_string(max_img_size) + " B)");
     } else {
         report.add(CheckLevel::PASS, "BOOT_SIZE_OK",
                    "Ukuran image (" + std::to_string(actual_size) +
-                   ") berada dalam batas (" + std::to_string(max_img_size) + ")");
+                   " B) berada dalam batas (" + std::to_string(max_img_size) + " B)");
+    }
+}
+
+void check_component_anomalies(uint64_t kernel_sz, uint64_t ramdisk_sz, Report& report) {
+    if (kernel_sz == 0 && ramdisk_sz == 0) {
+        report.add(CheckLevel::WARN, "BOOT_EMPTY_PAYLOAD",
+                   "Ukuran kernel dan ramdisk sama-sama 0 byte");
+    } else if (kernel_sz == 0) {
+        report.add(CheckLevel::WARN, "BOOT_ZERO_KERNEL",
+                   "Ukuran kernel 0 byte (pastikan bukan salah target antara boot dan init_boot)");
+    } else if (ramdisk_sz == 0) {
+        report.add(CheckLevel::WARN, "BOOT_EMPTY_RAMDISK",
+                   "Ukuran ramdisk 0 byte (tidak terdeteksi ramdisk pada header)");
     }
 }
 
@@ -40,17 +53,20 @@ void validate_android_boot(BinaryReader& reader, const BootCheckOptions& opts, R
         !reader.read_u32_le(24, second_sz) ||
         !reader.read_u32_le(36, page_sz) ||
         !reader.read_u32_le(40, hdr_ver)) {
-        report.add(CheckLevel::FAIL, "BOOT_HDR_READ_ERR", "Gagal membaca field boot header");
+        report.add(CheckLevel::FAIL, "BOOT_HDR_READ_ERR",
+                   "Gagal membaca field boot header");
         return;
     }
 
     report.add(CheckLevel::PASS, "BOOT_MAGIC",
                "Terdeteksi Android boot/init_boot/recovery (header_version=" +
-               std::to_string(hdr_ver) + ")");
+               std::to_string(hdr_ver) + ", kernel=" + std::to_string(kernel_sz) +
+               " B, ramdisk=" + std::to_string(ramdisk_sz) + " B)");
 
     if (hdr_ver > 4) {
         report.add(CheckLevel::WARN, "BOOT_VER_UNKNOWN",
-                   "header_version tidak umum (" + std::to_string(hdr_ver) + "), cek batas secara konservatif");
+                   "header_version tidak umum (" + std::to_string(hdr_ver) +
+                   "), cek batas secara konservatif");
     }
 
     uint64_t effective_page = (hdr_ver >= 3) ? V3_V4_PAGE_SIZE : page_sz;
@@ -61,8 +77,10 @@ void validate_android_boot(BinaryReader& reader, const BootCheckOptions& opts, R
     }
 
     uint64_t cursor = 0;
+    uint64_t effective_kernel = kernel_sz;
+    uint64_t effective_ramdisk = ramdisk_sz;
+
     if (hdr_ver <= 2) {
-        // v0-v2: 1 header page + kernel + ramdisk + second (+ dtb on v2)
         cursor = align_up(1664, effective_page);
         uint64_t k_end = cursor + align_up(kernel_sz, effective_page);
         uint64_t r_end = k_end + align_up(ramdisk_sz, effective_page);
@@ -76,26 +94,36 @@ void validate_android_boot(BinaryReader& reader, const BootCheckOptions& opts, R
             }
         }
     } else {
-        // v3/v4: boot header (4096) + kernel + ramdisk (+ vendor_ramdisk / bootconfig handled in vndrboot/v4)
         uint32_t v3_kernel_sz = 0, v3_ramdisk_sz = 0;
         if (!reader.read_u32_le(8, v3_kernel_sz) || !reader.read_u32_le(12, v3_ramdisk_sz)) {
-            report.add(CheckLevel::FAIL, "BOOT_V3_READ_ERR", "Gagal membaca ukuran kernel/ramdisk v3/v4");
+            report.add(CheckLevel::FAIL, "BOOT_V3_READ_ERR",
+                       "Gagal membaca ukuran kernel/ramdisk v3/v4");
             return;
         }
+        effective_kernel = v3_kernel_sz;
+        effective_ramdisk = v3_ramdisk_sz;
+
         cursor = align_up(1580, effective_page);
         cursor += align_up(v3_kernel_sz, effective_page);
         cursor += align_up(v3_ramdisk_sz, effective_page);
     }
 
+    check_component_anomalies(effective_kernel, effective_ramdisk, report);
+
     if (cursor > reader.size()) {
         report.add(CheckLevel::FAIL, "BOOT_TRUNCATED_PAYLOAD",
                    "Total ukuran komponen (" + std::to_string(cursor) +
-                   ") melebihi ukuran file (" + std::to_string(reader.size()) +
-                   ") - kemungkinan file terpotong atau header rusak saat repack");
+                   " B) melebihi ukuran file (" + std::to_string(reader.size()) +
+                   " B) - kemungkinan file terpotong atau header rusak saat repack");
     } else {
         report.add(CheckLevel::PASS, "BOOT_BOUNDS_OK",
                    "Batas komponen berada dalam ukuran file (parsed_end=" +
                    std::to_string(cursor) + ", file_size=" + std::to_string(reader.size()) + ")");
+        if (reader.size() > cursor) {
+            report.add(CheckLevel::PASS, "BOOT_TAIL_BYTES",
+                       "Terdapat sisa " + std::to_string(reader.size() - cursor) +
+                       " byte setelah batas komponen (kemungkinan signature/AVB footer atau padding)");
+        }
     }
 
     check_max_size(reader.size(), opts.max_img_size, report);
@@ -114,13 +142,16 @@ void validate_vendor_boot(BinaryReader& reader, const BootCheckOptions& opts, Re
         !reader.read_u32_le(16, kernel_sz) ||
         !reader.read_u32_le(20, ramdisk_sz) ||
         !reader.read_u32_le(2124, dtb_sz)) {
-        report.add(CheckLevel::FAIL, "VNDRBOOT_HDR_READ_ERR", "Gagal membaca field vendor_boot header");
+        report.add(CheckLevel::FAIL, "VNDRBOOT_HDR_READ_ERR",
+                   "Gagal membaca field vendor_boot header");
         return;
     }
 
     report.add(CheckLevel::PASS, "VNDRBOOT_MAGIC",
                "Terdeteksi vendor_boot (header_version=" + std::to_string(hdr_ver) +
-               ", page_size=" + std::to_string(page_sz) + ")");
+               ", page_size=" + std::to_string(page_sz) +
+               ", ramdisk=" + std::to_string(ramdisk_sz) +
+               " B, dtb=" + std::to_string(dtb_sz) + " B)");
 
     if (page_sz == 0 || (page_sz % 512) != 0) {
         report.add(CheckLevel::FAIL, "VNDRBOOT_PAGE_SIZE",
@@ -129,38 +160,44 @@ void validate_vendor_boot(BinaryReader& reader, const BootCheckOptions& opts, Re
     }
 
     uint64_t hdr_pages = align_up(2128, page_sz);
+    uint64_t total_expected = 0;
+
     if (hdr_ver >= 4) {
         uint32_t vndr_tbl_sz = 0, bootcfg_sz = 0;
         if (reader.read_u32_le(2132, vndr_tbl_sz) && reader.read_u32_le(2136, bootcfg_sz)) {
             hdr_pages = align_up(2160, page_sz);
-            uint64_t total_expected = hdr_pages +
-                                      align_up(ramdisk_sz, page_sz) +
-                                      align_up(dtb_sz, page_sz) +
-                                      align_up(vndr_tbl_sz, page_sz) +
-                                      align_up(bootcfg_sz, page_sz);
+            total_expected = hdr_pages +
+                             align_up(ramdisk_sz, page_sz) +
+                             align_up(dtb_sz, page_sz) +
+                             align_up(vndr_tbl_sz, page_sz) +
+                             align_up(bootcfg_sz, page_sz);
             if (total_expected > reader.size()) {
                 report.add(CheckLevel::FAIL, "VNDRBOOT_V4_TRUNCATED",
                            "Ukuran komponen vendor_boot v4 (" + std::to_string(total_expected) +
-                           ") melebihi ukuran file (" + std::to_string(reader.size()) + ")");
+                           " B) melebihi ukuran file (" + std::to_string(reader.size()) + " B)");
             } else {
                 report.add(CheckLevel::PASS, "VNDRBOOT_V4_BOUNDS_OK",
-                           "Batas komponen vendor_boot v4 valid");
+                           "Batas komponen vendor_boot v4 valid (parsed_end=" +
+                           std::to_string(total_expected) + ", file_size=" +
+                           std::to_string(reader.size()) + ")");
             }
             check_max_size(reader.size(), opts.max_img_size, report);
             return;
         }
     }
 
-    uint64_t expected = hdr_pages +
-                        align_up(ramdisk_sz, page_sz) +
-                        align_up(dtb_sz, page_sz);
-    if (expected > reader.size()) {
+    total_expected = hdr_pages +
+                     align_up(ramdisk_sz, page_sz) +
+                     align_up(dtb_sz, page_sz);
+    if (total_expected > reader.size()) {
         report.add(CheckLevel::FAIL, "VNDRBOOT_TRUNCATED",
-                   "Ukuran komponen vendor_boot (" + std::to_string(expected) +
-                   ") melebihi ukuran file (" + std::to_string(reader.size()) + ")");
+                   "Ukuran komponen vendor_boot (" + std::to_string(total_expected) +
+                   " B) melebihi ukuran file (" + std::to_string(reader.size()) + " B)");
     } else {
         report.add(CheckLevel::PASS, "VNDRBOOT_BOUNDS_OK",
-                   "Batas komponen vendor_boot berada dalam ukuran file");
+                   "Batas komponen vendor_boot berada dalam ukuran file (parsed_end=" +
+                   std::to_string(total_expected) + ", file_size=" +
+                   std::to_string(reader.size()) + ")");
     }
 
     check_max_size(reader.size(), opts.max_img_size, report);
