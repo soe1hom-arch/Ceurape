@@ -7,7 +7,7 @@ namespace {
 
 constexpr uint64_t V3_V4_HEADER_SIZE = 4096;
 constexpr uint64_t V3_V4_PAGE_SIZE   = 4096;
-constexpr uint64_t V4_SIG_SIZE_OFFSET = 1600; // android_boot_img_hdr_v4: signature_size
+constexpr uint64_t V4_SIG_SIZE_OFFSET = 1600;
 
 uint64_t align_up(uint64_t value, uint64_t align) {
     if (align == 0) return value;
@@ -52,7 +52,7 @@ void check_v3_v4_components(uint64_t kernel_sz, uint64_t ramdisk_sz, Report& rep
     }
 }
 
-void validate_android_boot(BinaryReader& reader, const BootCheckOptions& opts, Report& report) {
+void validate_android_boot(BinaryReader& reader, const BootCheckOptions& opts, ReportMeta& meta, Report& report) {
     if (reader.size() < 1664) {
         report.add(CheckLevel::FAIL, "BOOT_HDR_SHORT",
                    "Ukuran file terlalu kecil untuk Android boot header");
@@ -65,6 +65,8 @@ void validate_android_boot(BinaryReader& reader, const BootCheckOptions& opts, R
                    "Gagal membaca header_version boot image");
         return;
     }
+
+    meta.detected_type = "ANDROID_BOOT_V" + std::to_string(hdr_ver);
 
     if (hdr_ver > 4) {
         report.add(CheckLevel::WARN, "BOOT_VER_UNKNOWN",
@@ -148,6 +150,9 @@ void validate_android_boot(BinaryReader& reader, const BootCheckOptions& opts, R
         }
     }
 
+    meta.parsed_end = cursor;
+    meta.logical_size = cursor;
+
     if (cursor > reader.size()) {
         report.add(CheckLevel::FAIL, "BOOT_TRUNCATED_PAYLOAD",
                    "Total ukuran komponen (" + std::to_string(cursor) +
@@ -167,7 +172,7 @@ void validate_android_boot(BinaryReader& reader, const BootCheckOptions& opts, R
     check_max_size(reader.size(), opts.max_img_size, report);
 }
 
-void validate_vendor_boot(BinaryReader& reader, const BootCheckOptions& opts, Report& report) {
+void validate_vendor_boot(BinaryReader& reader, const BootCheckOptions& opts, ReportMeta& meta, Report& report) {
     if (reader.size() < 2112) {
         report.add(CheckLevel::FAIL, "VNDRBOOT_HDR_SHORT",
                    "Ukuran file terlalu kecil untuk vendor_boot header");
@@ -184,6 +189,8 @@ void validate_vendor_boot(BinaryReader& reader, const BootCheckOptions& opts, Re
                    "Gagal membaca field vendor_boot header");
         return;
     }
+
+    meta.detected_type = "VENDOR_BOOT_V" + std::to_string(hdr_ver);
 
     report.add(CheckLevel::PASS, "VNDRBOOT_MAGIC",
                "Terdeteksi vendor_boot (header_version=" + std::to_string(hdr_ver) +
@@ -209,6 +216,8 @@ void validate_vendor_boot(BinaryReader& reader, const BootCheckOptions& opts, Re
                              align_up(dtb_sz, page_sz) +
                              align_up(vndr_tbl_sz, page_sz) +
                              align_up(bootcfg_sz, page_sz);
+            meta.parsed_end = total_expected;
+            meta.logical_size = total_expected;
             if (total_expected > reader.size()) {
                 report.add(CheckLevel::FAIL, "VNDRBOOT_V4_TRUNCATED",
                            "Ukuran komponen vendor_boot v4 (" + std::to_string(total_expected) +
@@ -227,6 +236,9 @@ void validate_vendor_boot(BinaryReader& reader, const BootCheckOptions& opts, Re
     total_expected = hdr_pages +
                      align_up(ramdisk_sz, page_sz) +
                      align_up(dtb_sz, page_sz);
+    meta.parsed_end = total_expected;
+    meta.logical_size = total_expected;
+
     if (total_expected > reader.size()) {
         report.add(CheckLevel::FAIL, "VNDRBOOT_TRUNCATED",
                    "Ukuran komponen vendor_boot (" + std::to_string(total_expected) +
@@ -244,33 +256,45 @@ void validate_vendor_boot(BinaryReader& reader, const BootCheckOptions& opts, Re
 } // namespace
 
 void validate_boot_family(BinaryReader& reader, const BootCheckOptions& opts, Report& report) {
+    ReportMeta meta = report.meta();
+    meta.file_size = reader.is_open() ? reader.size() : 0;
+    meta.max_size = opts.max_img_size;
+
     if (!reader.is_open()) {
+        report.set_meta(meta);
         report.add(CheckLevel::FAIL, "FILE_OPEN_ERR", "File tidak dapat dibuka");
         return;
     }
 
     if (reader.size() < 8) {
+        meta.detected_type = "TOO_SMALL";
+        report.set_meta(meta);
         report.add(CheckLevel::FAIL, "BOOT_TOO_SMALL", "File terlalu kecil (< 8 byte)");
         return;
     }
 
     std::vector<uint8_t> magic;
     if (!reader.read_bytes(0, 8, magic)) {
+        report.set_meta(meta);
         report.add(CheckLevel::FAIL, "BOOT_MAGIC_READ_ERR", "Gagal membaca 8 byte magic");
         return;
     }
 
     std::string mstr(reinterpret_cast<const char*>(magic.data()), magic.size());
     if (mstr == "ANDROID!") {
-        validate_android_boot(reader, opts, report);
+        validate_android_boot(reader, opts, meta, report);
+        report.set_meta(meta);
         return;
     }
 
     if (mstr == "VNDRBOOT") {
-        validate_vendor_boot(reader, opts, report);
+        validate_vendor_boot(reader, opts, meta, report);
+        report.set_meta(meta);
         return;
     }
 
+    meta.detected_type = "UNKNOWN_BOOT";
+    report.set_meta(meta);
     report.add(CheckLevel::FAIL, "BOOT_UNKNOWN_MAGIC",
                "Magic boot tidak dikenal ('" + mstr + "') - bukan ANDROID! atau VNDRBOOT");
     check_max_size(reader.size(), opts.max_img_size, report);
