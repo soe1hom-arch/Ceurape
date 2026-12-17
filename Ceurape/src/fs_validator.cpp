@@ -46,7 +46,7 @@ void report_tail_info(uint64_t file_size, uint64_t logical_end, const char* tag,
     }
 }
 
-void validate_sparse(BinaryReader& reader, const FsCheckOptions& opts, Report& report) {
+void validate_sparse(BinaryReader& reader, const FsCheckOptions& opts, ReportMeta& meta, Report& report) {
     if (reader.size() < 28) {
         report.add(CheckLevel::FAIL, "SPARSE_TRUNCATED_HDR",
                    "Ukuran file lebih kecil dari sparse header (28 byte)");
@@ -68,7 +68,9 @@ void validate_sparse(BinaryReader& reader, const FsCheckOptions& opts, Report& r
         return;
     }
 
+    meta.detected_type = "SPARSE_V" + std::to_string(major) + "." + std::to_string(minor);
     uint64_t raw_unsparsed_size = static_cast<uint64_t>(total_blks) * static_cast<uint64_t>(blk_sz);
+    meta.logical_size = raw_unsparsed_size;
 
     report.add(CheckLevel::PASS, "SPARSE_MAGIC",
                "Terdeteksi Android Sparse v" + std::to_string(major) + "." + std::to_string(minor) +
@@ -165,6 +167,8 @@ void validate_sparse(BinaryReader& reader, const FsCheckOptions& opts, Report& r
         cursor += total_sz;
     }
 
+    meta.parsed_end = cursor;
+
     if (seen_blks != total_blks) {
         report.add(CheckLevel::FAIL, "SPARSE_BLK_MISMATCH",
                    "Total blok chunk (" + std::to_string(seen_blks) +
@@ -183,7 +187,9 @@ void validate_sparse(BinaryReader& reader, const FsCheckOptions& opts, Report& r
                std::to_string(seen_blks) + " blok)");
 }
 
-void validate_ext4(BinaryReader& reader, const FsCheckOptions& opts, Report& report) {
+void validate_ext4(BinaryReader& reader, const FsCheckOptions& opts, ReportMeta& meta, Report& report) {
+    meta.detected_type = "EXT4";
+
     uint32_t log_block_size = 0;
     uint32_t blocks_count_lo = 0;
     uint32_t blocks_count_hi = 0;
@@ -215,6 +221,8 @@ void validate_ext4(BinaryReader& reader, const FsCheckOptions& opts, Report& rep
     }
 
     uint64_t expected_min_size = block_size * total_blocks;
+    meta.logical_size = expected_min_size;
+    meta.parsed_end = expected_min_size;
 
     report.add(CheckLevel::PASS, "EXT4_MAGIC",
                "Terdeteksi EXT4 (block_size=" + std::to_string(block_size) +
@@ -235,7 +243,9 @@ void validate_ext4(BinaryReader& reader, const FsCheckOptions& opts, Report& rep
     check_max_size(reader.size(), opts.max_part_size, report);
 }
 
-void validate_erofs(BinaryReader& reader, const FsCheckOptions& opts, Report& report) {
+void validate_erofs(BinaryReader& reader, const FsCheckOptions& opts, ReportMeta& meta, Report& report) {
+    meta.detected_type = "EROFS";
+
     uint8_t blkszbits = 0;
     uint16_t root_nid = 0;
     uint32_t blocks = 0;
@@ -267,6 +277,8 @@ void validate_erofs(BinaryReader& reader, const FsCheckOptions& opts, Report& re
     }
 
     uint64_t expected_min_size = block_size * static_cast<uint64_t>(blocks);
+    meta.logical_size = expected_min_size;
+    meta.parsed_end = expected_min_size;
 
     report.add(CheckLevel::PASS, "EROFS_MAGIC",
                "Terdeteksi EROFS (block_size=" + std::to_string(block_size) +
@@ -288,7 +300,9 @@ void validate_erofs(BinaryReader& reader, const FsCheckOptions& opts, Report& re
     check_max_size(reader.size(), opts.max_part_size, report);
 }
 
-void validate_f2fs(BinaryReader& reader, const FsCheckOptions& opts, Report& report) {
+void validate_f2fs(BinaryReader& reader, const FsCheckOptions& opts, ReportMeta& meta, Report& report) {
+    meta.detected_type = "F2FS";
+
     uint32_t log_blocksize = 0;
     uint32_t block_count_lo = 0;
     uint32_t block_count_hi = 0;
@@ -316,6 +330,8 @@ void validate_f2fs(BinaryReader& reader, const FsCheckOptions& opts, Report& rep
     }
 
     uint64_t expected_min_size = block_size * total_blocks;
+    meta.logical_size = expected_min_size;
+    meta.parsed_end = expected_min_size;
 
     report.add(CheckLevel::PASS, "F2FS_MAGIC",
                "Terdeteksi F2FS (block_size=" + std::to_string(block_size) +
@@ -339,19 +355,27 @@ void validate_f2fs(BinaryReader& reader, const FsCheckOptions& opts, Report& rep
 } // namespace
 
 void validate_fs_or_sparse(BinaryReader& reader, const FsCheckOptions& opts, Report& report) {
+    ReportMeta meta = report.meta();
+    meta.file_size = reader.is_open() ? reader.size() : 0;
+    meta.max_size = opts.max_part_size;
+
     if (!reader.is_open()) {
+        report.set_meta(meta);
         report.add(CheckLevel::FAIL, "FILE_OPEN_ERR", "File tidak dapat dibuka");
         return;
     }
 
     if (reader.size() == 0) {
+        meta.detected_type = "EMPTY";
+        report.set_meta(meta);
         report.add(CheckLevel::FAIL, "EMPTY_FILE", "File kosong (0 byte)");
         return;
     }
 
     uint32_t magic32 = 0;
     if (reader.read_u32_le(0, magic32) && magic32 == SPARSE_MAGIC) {
-        validate_sparse(reader, opts, report);
+        validate_sparse(reader, opts, meta, report);
+        report.set_meta(meta);
         return;
     }
 
@@ -359,7 +383,8 @@ void validate_fs_or_sparse(BinaryReader& reader, const FsCheckOptions& opts, Rep
     if (reader.has_range(EXT4_SB_OFFSET + 0x38, 2) &&
         reader.read_u16_le(EXT4_SB_OFFSET + 0x38, ext4_magic) &&
         ext4_magic == EXT4_SUPER_MAGIC) {
-        validate_ext4(reader, opts, report);
+        validate_ext4(reader, opts, meta, report);
+        report.set_meta(meta);
         return;
     }
 
@@ -367,7 +392,8 @@ void validate_fs_or_sparse(BinaryReader& reader, const FsCheckOptions& opts, Rep
     if (reader.has_range(EROFS_SB_OFFSET, 4) &&
         reader.read_u32_le(EROFS_SB_OFFSET, erofs_magic) &&
         erofs_magic == EROFS_SUPER_MAGIC) {
-        validate_erofs(reader, opts, report);
+        validate_erofs(reader, opts, meta, report);
+        report.set_meta(meta);
         return;
     }
 
@@ -375,10 +401,13 @@ void validate_fs_or_sparse(BinaryReader& reader, const FsCheckOptions& opts, Rep
     if (reader.has_range(F2FS_SB_OFFSET, 4) &&
         reader.read_u32_le(F2FS_SB_OFFSET, f2fs_magic) &&
         f2fs_magic == F2FS_SUPER_MAGIC) {
-        validate_f2fs(reader, opts, report);
+        validate_f2fs(reader, opts, meta, report);
+        report.set_meta(meta);
         return;
     }
 
+    meta.detected_type = "UNKNOWN_FS";
+    report.set_meta(meta);
     report.add(CheckLevel::WARN, "UNKNOWN_FS_MAGIC",
                "Magic sparse/EXT4/EROFS/F2FS tidak dikenali pada offset standar");
     check_max_size(reader.size(), opts.max_part_size, report);
