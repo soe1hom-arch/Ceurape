@@ -17,25 +17,39 @@ constexpr uint64_t EXT4_SB_OFFSET   = 0x400;
 constexpr uint32_t EROFS_SUPER_MAGIC = 0xE0F5E1E2;
 constexpr uint64_t EROFS_SB_OFFSET   = 0x400;
 
-constexpr uint32_t F2FS_SUPER_MAGIC = 0xF2F52010; //
-constexpr uint64_t F2FS_SB_OFFSET   = 0x400;      //
+constexpr uint32_t F2FS_SUPER_MAGIC = 0xF2F52010;
+constexpr uint64_t F2FS_SB_OFFSET   = 0x400;
+
+bool is_valid_fs_block_size(uint64_t blk_sz) {
+    return blk_sz >= 1024ULL && blk_sz <= 65536ULL && ((blk_sz & (blk_sz - 1ULL)) == 0);
+}
 
 void check_max_size(uint64_t actual_size, uint64_t max_part_size, Report& report) {
     if (max_part_size == 0) return;
     if (actual_size > max_part_size) {
         report.add(CheckLevel::FAIL, "PART_SIZE_OVERFLOW",
                    "Ukuran (" + std::to_string(actual_size) +
-                   ") melebihi batas partisi (" + std::to_string(max_part_size) + ")");
+                   " B) melebihi batas partisi (" + std::to_string(max_part_size) + " B)");
     } else {
         report.add(CheckLevel::PASS, "PART_SIZE_OK",
                    "Ukuran (" + std::to_string(actual_size) +
-                   ") berada dalam batas (" + std::to_string(max_part_size) + ")");
+                   " B) berada dalam batas (" + std::to_string(max_part_size) + " B)");
+    }
+}
+
+void report_tail_info(uint64_t file_size, uint64_t logical_end, const char* tag, Report& report) {
+    if (logical_end > 0 && file_size > logical_end) {
+        uint64_t diff = file_size - logical_end;
+        report.add(CheckLevel::PASS, std::string(tag) + "_TAIL_BYTES",
+                   "Terdapat sisa " + std::to_string(diff) +
+                   " byte di luar batas blok logis (padding / footer / alignment)");
     }
 }
 
 void validate_sparse(BinaryReader& reader, const FsCheckOptions& opts, Report& report) {
     if (reader.size() < 28) {
-        report.add(CheckLevel::FAIL, "SPARSE_TRUNCATED_HDR", "Ukuran file lebih kecil dari sparse header (28 byte)");
+        report.add(CheckLevel::FAIL, "SPARSE_TRUNCATED_HDR",
+                   "Ukuran file lebih kecil dari sparse header (28 byte)");
         return;
     }
 
@@ -49,27 +63,42 @@ void validate_sparse(BinaryReader& reader, const FsCheckOptions& opts, Report& r
         !reader.read_u32_le(12, blk_sz) ||
         !reader.read_u32_le(16, total_blks) ||
         !reader.read_u32_le(20, total_chunks)) {
-        report.add(CheckLevel::FAIL, "SPARSE_HDR_READ_ERR", "Gagal membaca field sparse header");
+        report.add(CheckLevel::FAIL, "SPARSE_HDR_READ_ERR",
+                   "Gagal membaca field sparse header");
         return;
     }
 
+    uint64_t raw_unsparsed_size = static_cast<uint64_t>(total_blks) * static_cast<uint64_t>(blk_sz);
+
     report.add(CheckLevel::PASS, "SPARSE_MAGIC",
-               "Terdeteksi Android Sparse v" + std::to_string(major) + "." + std::to_string(minor));
+               "Terdeteksi Android Sparse v" + std::to_string(major) + "." + std::to_string(minor) +
+               " (block_size=" + std::to_string(blk_sz) +
+               ", total_blocks=" + std::to_string(total_blks) +
+               ", unsparsed_size=" + std::to_string(raw_unsparsed_size) + " B)");
+
+    report.add(CheckLevel::WARN, "SPARSE_FORMAT_NOTE",
+               "File masih berformat Android Sparse (bukan raw image); pastikan target tool/flasher mendukung sparse atau unsparse terlebih dahulu");
 
     if (blk_sz == 0 || (blk_sz % 4096) != 0) {
         report.add(CheckLevel::WARN, "SPARSE_BLK_SIZE",
                    "Block size sparse tidak umum/tidak kelipatan 4096: " + std::to_string(blk_sz));
     } else {
         report.add(CheckLevel::PASS, "SPARSE_BLK_SIZE",
-                   "Block size sparse: " + std::to_string(blk_sz));
+                   "Block size sparse valid: " + std::to_string(blk_sz));
     }
 
-    if (file_hdr_sz < 28 || chunk_hdr_sz < 12) {
-        report.add(CheckLevel::FAIL, "SPARSE_HDR_SIZE", "Ukuran header sparse/chunk tidak valid");
+    if (total_blks == 0 || total_chunks == 0) {
+        report.add(CheckLevel::FAIL, "SPARSE_EMPTY_GEOMETRY",
+                   "Jumlah blok atau chunk sparse bernilai 0");
         return;
     }
 
-    uint64_t raw_unsparsed_size = static_cast<uint64_t>(total_blks) * static_cast<uint64_t>(blk_sz);
+    if (file_hdr_sz < 28 || chunk_hdr_sz < 12) {
+        report.add(CheckLevel::FAIL, "SPARSE_HDR_SIZE",
+                   "Ukuran header sparse/chunk tidak valid");
+        return;
+    }
+
     check_max_size(raw_unsparsed_size, opts.max_part_size, report);
 
     uint64_t cursor = file_hdr_sz;
@@ -94,7 +123,8 @@ void validate_sparse(BinaryReader& reader, const FsCheckOptions& opts, Report& r
 
         if (total_sz < chunk_hdr_sz || !reader.has_range(cursor, total_sz)) {
             report.add(CheckLevel::FAIL, "SPARSE_DATA_TRUNC",
-                       "Payload chunk ke-" + std::to_string(i) + " melebihi ukuran file (file korup/terpotong)");
+                       "Payload chunk ke-" + std::to_string(i) +
+                       " melebihi ukuran file (file korup atau terpotong)");
             return;
         }
 
@@ -142,6 +172,12 @@ void validate_sparse(BinaryReader& reader, const FsCheckOptions& opts, Report& r
         return;
     }
 
+    if (reader.size() > cursor) {
+        report.add(CheckLevel::WARN, "SPARSE_TRAILING_BYTES",
+                   "Terdapat " + std::to_string(reader.size() - cursor) +
+                   " byte ekstra setelah chunk sparse terakhir");
+    }
+
     report.add(CheckLevel::PASS, "SPARSE_CHUNKS_OK",
                "Seluruh " + std::to_string(total_chunks) + " chunk valid (" +
                std::to_string(seen_blks) + " blok)");
@@ -157,24 +193,43 @@ void validate_ext4(BinaryReader& reader, const FsCheckOptions& opts, Report& rep
         !reader.read_u32_le(EXT4_SB_OFFSET + 0x04, blocks_count_lo) ||
         !reader.read_u32_le(EXT4_SB_OFFSET + 0x150, blocks_count_hi) ||
         !reader.read_u32_le(EXT4_SB_OFFSET + 0x60, feature_incompat)) {
-        report.add(CheckLevel::FAIL, "EXT4_SB_READ_ERR", "Gagal membaca superblock EXT4");
+        report.add(CheckLevel::FAIL, "EXT4_SB_READ_ERR",
+                   "Gagal membaca superblock EXT4");
+        return;
+    }
+
+    if (log_block_size > 16) {
+        report.add(CheckLevel::FAIL, "EXT4_BLKSZ_INVALID",
+                   "Nilai s_log_block_size EXT4 tidak wajar: " + std::to_string(log_block_size));
         return;
     }
 
     uint64_t block_size = 1024ULL << log_block_size;
     uint64_t total_blocks = (static_cast<uint64_t>(blocks_count_hi) << 32) | blocks_count_lo;
+
+    if (!is_valid_fs_block_size(block_size) || total_blocks == 0) {
+        report.add(CheckLevel::FAIL, "EXT4_GEOMETRY_INVALID",
+                   "Geometri EXT4 tidak valid (block_size=" + std::to_string(block_size) +
+                   ", blocks=" + std::to_string(total_blocks) + ")");
+        return;
+    }
+
     uint64_t expected_min_size = block_size * total_blocks;
 
     report.add(CheckLevel::PASS, "EXT4_MAGIC",
                "Terdeteksi EXT4 (block_size=" + std::to_string(block_size) +
-               ", blocks=" + std::to_string(total_blocks) + ")");
+               ", blocks=" + std::to_string(total_blocks) +
+               ", logical_size=" + std::to_string(expected_min_size) + " B)");
 
-    if (expected_min_size > 0 && reader.size() < expected_min_size) {
+    if (reader.size() < expected_min_size) {
         report.add(CheckLevel::FAIL, "EXT4_TRUNCATED",
                    "Ukuran image (" + std::to_string(reader.size()) +
-                   ") lebih kecil dari ukuran filesystem EXT4 (" + std::to_string(expected_min_size) + ")");
+                   " B) lebih kecil dari ukuran filesystem EXT4 (" +
+                   std::to_string(expected_min_size) + " B)");
     } else {
-        report.add(CheckLevel::PASS, "EXT4_SIZE_OK", "Ukuran image mencukupi struktur EXT4");
+        report.add(CheckLevel::PASS, "EXT4_SIZE_OK",
+                   "Ukuran image mencukupi struktur EXT4");
+        report_tail_info(reader.size(), expected_min_size, "EXT4", report);
     }
 
     check_max_size(reader.size(), opts.max_part_size, report);
@@ -184,13 +239,16 @@ void validate_erofs(BinaryReader& reader, const FsCheckOptions& opts, Report& re
     uint8_t blkszbits = 0;
     uint16_t root_nid = 0;
     uint32_t blocks = 0;
+    uint32_t feature_compat = 0;
     std::vector<uint8_t> bbuf;
 
-    if (!reader.read_bytes(EROFS_SB_OFFSET + 0x0C, 1, bbuf) ||
+    if (!reader.read_u32_le(EROFS_SB_OFFSET + 0x04, feature_compat) ||
+        !reader.read_bytes(EROFS_SB_OFFSET + 0x0C, 1, bbuf) ||
         bbuf.empty() ||
         !reader.read_u16_le(EROFS_SB_OFFSET + 0x0E, root_nid) ||
         !reader.read_u32_le(EROFS_SB_OFFSET + 0x24, blocks)) {
-        report.add(CheckLevel::FAIL, "EROFS_SB_READ_ERR", "Gagal membaca superblock EROFS");
+        report.add(CheckLevel::FAIL, "EROFS_SB_READ_ERR",
+                   "Gagal membaca superblock EROFS");
         return;
     }
 
@@ -202,19 +260,29 @@ void validate_erofs(BinaryReader& reader, const FsCheckOptions& opts, Report& re
     }
 
     uint64_t block_size = 1ULL << blkszbits;
+    if (blocks == 0) {
+        report.add(CheckLevel::FAIL, "EROFS_ZERO_BLOCKS",
+                   "Jumlah blok EROFS bernilai 0");
+        return;
+    }
+
     uint64_t expected_min_size = block_size * static_cast<uint64_t>(blocks);
 
     report.add(CheckLevel::PASS, "EROFS_MAGIC",
                "Terdeteksi EROFS (block_size=" + std::to_string(block_size) +
                ", blocks=" + std::to_string(blocks) +
-               ", root_nid=" + std::to_string(root_nid) + ")");
+               ", root_nid=" + std::to_string(root_nid) +
+               ", logical_size=" + std::to_string(expected_min_size) + " B)");
 
-    if (expected_min_size > 0 && reader.size() < expected_min_size) {
+    if (reader.size() < expected_min_size) {
         report.add(CheckLevel::FAIL, "EROFS_TRUNCATED",
                    "Ukuran image (" + std::to_string(reader.size()) +
-                   ") lebih kecil dari ukuran filesystem EROFS (" + std::to_string(expected_min_size) + ")");
+                   " B) lebih kecil dari ukuran filesystem EROFS (" +
+                   std::to_string(expected_min_size) + " B)");
     } else {
-        report.add(CheckLevel::PASS, "EROFS_SIZE_OK", "Ukuran image mencukupi struktur EROFS");
+        report.add(CheckLevel::PASS, "EROFS_SIZE_OK",
+                   "Ukuran image mencukupi struktur EROFS");
+        report_tail_info(reader.size(), expected_min_size, "EROFS", report);
     }
 
     check_max_size(reader.size(), opts.max_part_size, report);
@@ -227,8 +295,9 @@ void validate_f2fs(BinaryReader& reader, const FsCheckOptions& opts, Report& rep
 
     if (!reader.read_u32_le(F2FS_SB_OFFSET + 0x10, log_blocksize) ||
         !reader.read_u32_le(F2FS_SB_OFFSET + 0x24, block_count_lo) ||
-        !reader.read_u32_le(F2FS_SB_OFFSET + 0x28, block_count_hi)) { //
-        report.add(CheckLevel::FAIL, "F2FS_SB_READ_ERR", "Gagal membaca superblock F2FS");
+        !reader.read_u32_le(F2FS_SB_OFFSET + 0x28, block_count_hi)) {
+        report.add(CheckLevel::FAIL, "F2FS_SB_READ_ERR",
+                   "Gagal membaca superblock F2FS");
         return;
     }
 
@@ -240,18 +309,28 @@ void validate_f2fs(BinaryReader& reader, const FsCheckOptions& opts, Report& rep
 
     uint64_t block_size = 1ULL << log_blocksize;
     uint64_t total_blocks = (static_cast<uint64_t>(block_count_hi) << 32) | block_count_lo;
+    if (total_blocks == 0) {
+        report.add(CheckLevel::FAIL, "F2FS_ZERO_BLOCKS",
+                   "Jumlah blok F2FS bernilai 0");
+        return;
+    }
+
     uint64_t expected_min_size = block_size * total_blocks;
 
     report.add(CheckLevel::PASS, "F2FS_MAGIC",
                "Terdeteksi F2FS (block_size=" + std::to_string(block_size) +
-               ", blocks=" + std::to_string(total_blocks) + ")");
+               ", blocks=" + std::to_string(total_blocks) +
+               ", logical_size=" + std::to_string(expected_min_size) + " B)");
 
-    if (expected_min_size > 0 && reader.size() < expected_min_size) {
+    if (reader.size() < expected_min_size) {
         report.add(CheckLevel::FAIL, "F2FS_TRUNCATED",
                    "Ukuran image (" + std::to_string(reader.size()) +
-                   ") lebih kecil dari ukuran filesystem F2FS (" + std::to_string(expected_min_size) + ")");
+                   " B) lebih kecil dari ukuran filesystem F2FS (" +
+                   std::to_string(expected_min_size) + " B)");
     } else {
-        report.add(CheckLevel::PASS, "F2FS_SIZE_OK", "Ukuran image mencukupi struktur F2FS");
+        report.add(CheckLevel::PASS, "F2FS_SIZE_OK",
+                   "Ukuran image mencukupi struktur F2FS");
+        report_tail_info(reader.size(), expected_min_size, "F2FS", report);
     }
 
     check_max_size(reader.size(), opts.max_part_size, report);
