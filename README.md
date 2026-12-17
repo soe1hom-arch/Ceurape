@@ -68,7 +68,7 @@ bash
 `./Ceurape --super /path/to/super.img --max-size 8589934592`
 > On Termux, place the binary inside the Termux home directory (for example ~/Ceurape/) and run chmod +x before executing it.
 > 
-Batch Validation via Script
+### Batch Validation via Script
 bash
 `./scripts/check_image.sh --bin ./Ceurape --dir /path/to/images --strict`
 ## GitHub Actions Builds
