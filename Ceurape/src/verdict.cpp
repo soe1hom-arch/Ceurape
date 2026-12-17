@@ -3,6 +3,7 @@
 #include <iostream>
 
 namespace {
+
 const char* level_str(CheckLevel lv) {
     switch (lv) {
         case CheckLevel::PASS: return "PASS";
@@ -11,6 +12,33 @@ const char* level_str(CheckLevel lv) {
     }
     return "UNKNOWN";
 }
+
+std::string json_escape(const std::string& input) {
+    std::string out;
+    out.reserve(input.size() + 8);
+    for (unsigned char c : input) {
+        switch (c) {
+            case '\"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\b': out += "\\b"; break;
+            case '\f': out += "\\f"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (c < 0x20) {
+                    char buf[7];
+                    std::snprintf(buf, sizeof(buf), "\\u%04x", static_cast<unsigned int>(c));
+                    out += buf;
+                } else {
+                    out += static_cast<char>(c);
+                }
+                break;
+        }
+    }
+    return out;
+}
+
 } // namespace
 
 void Report::add(CheckLevel level, const std::string& code, const std::string& message) {
@@ -56,4 +84,23 @@ void Report::print_text(const std::string& target_path) const {
         std::cout << "  [" << level_str(item.level) << "] "
                   << item.code << " - " << item.message << "\n";
     }
+}
+
+void Report::print_json(const std::string& target_path, const std::string& mode) const {
+    std::cout << "{\n";
+    std::cout << "  \"target\": \"" << json_escape(target_path) << "\",\n";
+    std::cout << "  \"mode\": \"" << json_escape(mode) << "\",\n";
+    std::cout << "  \"verdict\": \"" << json_escape(verdict_label()) << "\",\n";
+    std::cout << "  \"exit_code\": " << exit_code() << ",\n";
+    std::cout << "  \"checks\": [\n";
+    for (size_t i = 0; i < items_.size(); ++i) {
+        const auto& item = items_[i];
+        std::cout << "    {\n";
+        std::cout << "      \"level\": \"" << level_str(item.level) << "\",\n";
+        std::cout << "      \"code\": \"" << json_escape(item.code) << "\",\n";
+        std::cout << "      \"message\": \"" << json_escape(item.message) << "\"\n";
+        std::cout << "    }" << (i + 1 < items_.size() ? "," : "") << "\n";
+    }
+    std::cout << "  ]\n";
+    std::cout << "}\n";
 }
