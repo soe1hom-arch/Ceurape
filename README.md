@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="screenshots/logo.png" width="180" alt="ceurapè logo">
+<img src="screenshots/logo.png" width="350" alt="Ceurapè logo">
 
-# imgcheck
+# Ceurape
 
 A C++17 integrity and structure validator for Android firmware partition images after unpacking or repacking, designed for integration with **[AFFT-Toolkit](https://github.com/soe1hom-arch/AFFT-Toolkit)** prior to flashing.
 
@@ -23,7 +23,7 @@ A C++17 integrity and structure validator for Android firmware partition images 
   - `CAUTION` -> exit code `1`
   - `UNSAFE` -> exit code `2`
 
-> **Note:** `imgcheck` performs deterministic static checks on binary structures, bounds, and internal consistency. Static validation does not replace device runtime behavior, AVB/vbmeta state checks, or hardware/kernel compatibility verification.
+> **Note:** `Ceurape` performs deterministic static checks on binary structures, bounds, and internal consistency. Static validation does not replace device runtime behavior, AVB/vbmeta state checks, or hardware/kernel compatibility verification.
 
 ## Project Layout
 
@@ -61,21 +61,21 @@ bash
 
 ### Running the Binary
 
-./imgcheck --fs /path/to/system.img
-./imgcheck --fs /path/to/system.img --max-size 2147483648
-./imgcheck --boot /path/to/boot.img
-./imgcheck --super /path/to/super.img --max-size 8589934592
-> On **Termux**, place the binary inside the Termux home directory (for example `~/imgcheck/`) and run `chmod +x` before executing it.
+./Ceurape --fs /path/to/system.img
+./Ceurape --fs /path/to/system.img --max-size 2147483648
+./Ceurape --boot /path/to/boot.img
+./Ceurape --super /path/to/super.img --max-size 8589934592
+> On **Termux**, place the binary inside the Termux home directory (for example `~/Ceurape/`) and run `chmod +x` before executing it.
 
 ### Batch Validation via SScript
 bash
-```./scripts/check_image.sh --bin ./imgcheck --dir /path/to/images --strict```
+```./scripts/check_image.sh --bin ./Ceurape --dir /path/to/images --strict```
 
 ## GitHub Actions Builds
 
 `.github/workflows/build.yml` runs automatically on pushes or pull requests to `main` (as well as manual `workflow_dispatch`) and uploads two build artifacts:
-- `imgcheck-linux-x86_64`
-- `imgcheck-termux-aarch64`
+- `Ceurape-linux-x86_64`
+- `Ceurape-termux-aarch64`
 
 ## License
 
