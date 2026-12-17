@@ -30,6 +30,7 @@ public:
     std::string verdict_label() const;
 
     void print_text(const std::string& target_path) const;
+    void print_json(const std::string& target_path, const std::string& mode) const;
 
 private:
     std::vector<CheckItem> items_;
