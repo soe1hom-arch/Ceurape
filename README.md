@@ -47,7 +47,7 @@ A C++17 integrity and structure validator for Android firmware partition images 
 │       └── reader.cpp
 │       └── super_validator.cpp
 │       └── verdict.cpp
-├── Makefile
+│   └── Makefile
 ├── scripts/
 │   └── check_image.sh
 │
