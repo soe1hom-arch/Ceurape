@@ -1,5 +1,3 @@
-<div align="center">
-
 <img src="screenshots/logo.png" width="350" alt="Ceurapè logo">
 
 # *Ceurape*
@@ -53,30 +51,28 @@ A C++17 integrity and structure validator for Android firmware partition images 
 └── README.md
 ```
 
+
 ## Local Build
 
-#### Linux / Termux
-bash
-```make clean && make```
+#### Linux / Termux. 
 
+bash
+`make clean && make`
 ### Running the Binary
-
-./Ceurape --fs /path/to/system.img
-./Ceurape --fs /path/to/system.img --max-size 2147483648
-./Ceurape --boot /path/to/boot.img
-./Ceurape --super /path/to/super.img --max-size 8589934592
-> On **Termux**, place the binary inside the Termux home directory (for example `~/Ceurape/`) and run `chmod +x` before executing it.
-
-### Batch Validation via SScript
+`./Ceurape --fs /path/to/system.img`
+`./Ceurape --fs /path/to/system.img --max-size 2147483648`
+`./Ceurape --boot /path/to/boot.img`
+`./Ceurape --super /path/to/super.img --max-size 8589934592`
+> On Termux, place the binary inside the Termux home directory (for example ~/Ceurape/) and run chmod +x before executing it.
+> 
+Batch Validation via Script
 bash
-```./scripts/check_image.sh --bin ./Ceurape --dir /path/to/images --strict```
-
+`./scripts/check_image.sh --bin ./Ceurape --dir /path/to/images --strict`
 ## GitHub Actions Builds
-
-`.github/workflows/build.yml` runs automatically on pushes or pull requests to `main` (as well as manual `workflow_dispatch`) and uploads two build artifacts:
-- `Ceurape-linux-x86_64`
-- `Ceurape-termux-aarch64`
+.github/workflows/build.yml runs automatically on pushes or pull requests to main (as well as manual workflow_dispatch) and uploads two build artifacts:
+ * Ceurape-linux-x86_64
+ * Ceurape-termux-aarch64
 
 ## License
 
-License [Apache 2.0](https://github.com/soe1hom-arch/Ceurape/blob/main/LICENSE)
+License [Apache 2.0](https://github.com/soe1hom-arch/Ceurape/blob/main/LICENSE) 
