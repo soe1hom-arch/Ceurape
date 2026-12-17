@@ -4,8 +4,10 @@
 #include "super_validator.hpp"
 #include "verdict.hpp"
 
+#include <cerrno>
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <string>
 
 namespace {
@@ -15,6 +17,21 @@ void print_usage() {
               << "  Ceurape --fs <image_file> [--max-size <bytes>] [--json]\n"
               << "  Ceurape --boot <image_file> [--max-size <bytes>] [--json]\n"
               << "  Ceurape --super <image_file> [--max-size <bytes>] [--json]\n";
+}
+
+bool parse_u64_strict(const char* str, uint64_t& out) {
+    if (str == nullptr || *str == '\0') return false;
+    errno = 0;
+    char* endptr = nullptr;
+    unsigned long long val = std::strtoull(str, &endptr, 10);
+    if (errno == ERANGE || endptr == str || *endptr != '\0') {
+        return false;
+    }
+    if (val > std::numeric_limits<uint64_t>::max()) {
+        return false;
+    }
+    out = static_cast<uint64_t>(val);
+    return true;
 }
 
 } // namespace
@@ -37,7 +54,10 @@ int main(int argc, char* argv[]) {
             mode = "super";
             target_path = argv[++i];
         } else if (arg == "--max-size" && i + 1 < argc) {
-            max_size = std::strtoull(argv[++i], nullptr, 10);
+            if (!parse_u64_strict(argv[++i], max_size)) {
+                std::cerr << "Nilai --max-size tidak valid\n";
+                return 2;
+            }
         } else if (arg == "--json") {
             json_output = true;
         } else if (arg == "-h" || arg == "--help") {
@@ -57,6 +77,11 @@ int main(int argc, char* argv[]) {
 
     BinaryReader reader(target_path);
     Report report;
+
+    ReportMeta init_meta;
+    init_meta.file_size = reader.is_open() ? reader.size() : 0;
+    init_meta.max_size = max_size;
+    report.set_meta(init_meta);
 
     if (!reader.is_open()) {
         report.add(CheckLevel::FAIL, "OPEN_FAILED", "Tidak bisa membuka file: " + target_path);
