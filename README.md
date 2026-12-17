@@ -1,3 +1,7 @@
+<div align="center">
+
+<img src="screenshots/logo.png" width="180" alt="ceurapè logo">
+
 # imgcheck
 
 A C++17 integrity and structure validator for Android firmware partition images after unpacking or repacking, designed for integration with **[AFFT-Toolkit](https://github.com/soe1hom-arch/AFFT-Toolkit)** prior to flashing.
