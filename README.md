@@ -1,6 +1,6 @@
 <img src="screenshots/logo.png" width="350" alt="Ceurapè logo">
 
-# *Ceurape*
+# *Ceurapèe*
 
 A C++17 structural and integrity validator that checks unpacked or repacked Android firmware partition images before flashing, engineered for seamless integration with [AFFT-Toolkit](https://github.com/soe1hom-arch/AFFT-Toolkit) , alongside broader workflows
 
