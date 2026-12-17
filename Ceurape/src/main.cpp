@@ -12,9 +12,9 @@ namespace {
 
 void print_usage() {
     std::cout << "Usage:\n"
-              << "  Ceurape --fs <image_file> [--max-size <bytes>]\n"
-              << "  Ceurape --boot <image_file> [--max-size <bytes>]\n"
-              << "  Ceurape --super <image_file> [--max-size <bytes>]\n";
+              << "  Ceurape --fs <image_file> [--max-size <bytes>] [--json]\n"
+              << "  Ceurape --boot <image_file> [--max-size <bytes>] [--json]\n"
+              << "  Ceurape --super <image_file> [--max-size <bytes>] [--json]\n";
 }
 
 } // namespace
@@ -23,6 +23,7 @@ int main(int argc, char* argv[]) {
     std::string mode;
     std::string target_path;
     uint64_t max_size = 0;
+    bool json_output = false;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -37,6 +38,8 @@ int main(int argc, char* argv[]) {
             target_path = argv[++i];
         } else if (arg == "--max-size" && i + 1 < argc) {
             max_size = std::strtoull(argv[++i], nullptr, 10);
+        } else if (arg == "--json") {
+            json_output = true;
         } else if (arg == "-h" || arg == "--help") {
             print_usage();
             return 0;
@@ -57,7 +60,11 @@ int main(int argc, char* argv[]) {
 
     if (!reader.is_open()) {
         report.add(CheckLevel::FAIL, "OPEN_FAILED", "Tidak bisa membuka file: " + target_path);
-        report.print_text(target_path);
+        if (json_output) {
+            report.print_json(target_path, mode);
+        } else {
+            report.print_text(target_path);
+        }
         return report.exit_code();
     }
 
@@ -75,6 +82,10 @@ int main(int argc, char* argv[]) {
         validate_super_image(reader, opts, report);
     }
 
-    report.print_text(target_path);
+    if (json_output) {
+        report.print_json(target_path, mode);
+    } else {
+        report.print_text(target_path);
+    }
     return report.exit_code();
 }
