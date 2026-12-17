@@ -5,7 +5,9 @@
 
 namespace {
 
-constexpr uint64_t V3_V4_PAGE_SIZE = 4096;
+constexpr uint64_t V3_V4_HEADER_SIZE = 4096;
+constexpr uint64_t V3_V4_PAGE_SIZE   = 4096;
+constexpr uint64_t V4_SIG_SIZE_OFFSET = 1600; // android_boot_img_hdr_v4: signature_size
 
 uint64_t align_up(uint64_t value, uint64_t align) {
     if (align == 0) return value;
@@ -27,16 +29,26 @@ void check_max_size(uint64_t actual_size, uint64_t max_img_size, Report& report)
     }
 }
 
-void check_component_anomalies(uint64_t kernel_sz, uint64_t ramdisk_sz, Report& report) {
+void check_v0_v2_components(uint64_t kernel_sz, uint64_t ramdisk_sz, Report& report) {
     if (kernel_sz == 0 && ramdisk_sz == 0) {
         report.add(CheckLevel::WARN, "BOOT_EMPTY_PAYLOAD",
                    "Ukuran kernel dan ramdisk sama-sama 0 byte");
     } else if (kernel_sz == 0) {
         report.add(CheckLevel::WARN, "BOOT_ZERO_KERNEL",
-                   "Ukuran kernel 0 byte (pastikan bukan salah target antara boot dan init_boot)");
+                   "Ukuran kernel 0 byte");
     } else if (ramdisk_sz == 0) {
         report.add(CheckLevel::WARN, "BOOT_EMPTY_RAMDISK",
                    "Ukuran ramdisk 0 byte (tidak terdeteksi ramdisk pada header)");
+    }
+}
+
+void check_v3_v4_components(uint64_t kernel_sz, uint64_t ramdisk_sz, Report& report) {
+    if (kernel_sz == 0 && ramdisk_sz == 0) {
+        report.add(CheckLevel::WARN, "BOOT_EMPTY_PAYLOAD",
+                   "Ukuran kernel dan ramdisk sama-sama 0 byte");
+    } else if (kernel_sz == 0 && ramdisk_sz > 0) {
+        report.add(CheckLevel::WARN, "BOOT_NO_KERNEL",
+                   "Ukuran kernel 0 byte (umum pada init_boot)");
     }
 }
 
@@ -47,21 +59,12 @@ void validate_android_boot(BinaryReader& reader, const BootCheckOptions& opts, R
         return;
     }
 
-    uint32_t kernel_sz = 0, ramdisk_sz = 0, second_sz = 0, page_sz = 0, hdr_ver = 0;
-    if (!reader.read_u32_le(8, kernel_sz) ||
-        !reader.read_u32_le(16, ramdisk_sz) ||
-        !reader.read_u32_le(24, second_sz) ||
-        !reader.read_u32_le(36, page_sz) ||
-        !reader.read_u32_le(40, hdr_ver)) {
+    uint32_t hdr_ver = 0;
+    if (!reader.read_u32_le(40, hdr_ver)) {
         report.add(CheckLevel::FAIL, "BOOT_HDR_READ_ERR",
-                   "Gagal membaca field boot header");
+                   "Gagal membaca header_version boot image");
         return;
     }
-
-    report.add(CheckLevel::PASS, "BOOT_MAGIC",
-               "Terdeteksi Android boot/init_boot/recovery (header_version=" +
-               std::to_string(hdr_ver) + ", kernel=" + std::to_string(kernel_sz) +
-               " B, ramdisk=" + std::to_string(ramdisk_sz) + " B)");
 
     if (hdr_ver > 4) {
         report.add(CheckLevel::WARN, "BOOT_VER_UNKNOWN",
@@ -69,46 +72,81 @@ void validate_android_boot(BinaryReader& reader, const BootCheckOptions& opts, R
                    "), cek batas secara konservatif");
     }
 
-    uint64_t effective_page = (hdr_ver >= 3) ? V3_V4_PAGE_SIZE : page_sz;
-    if (effective_page == 0 || (effective_page % 512) != 0) {
-        report.add(CheckLevel::FAIL, "BOOT_PAGE_SIZE",
-                   "Page size tidak valid: " + std::to_string(effective_page));
-        return;
-    }
-
     uint64_t cursor = 0;
-    uint64_t effective_kernel = kernel_sz;
-    uint64_t effective_ramdisk = ramdisk_sz;
 
     if (hdr_ver <= 2) {
-        cursor = align_up(1664, effective_page);
-        uint64_t k_end = cursor + align_up(kernel_sz, effective_page);
-        uint64_t r_end = k_end + align_up(ramdisk_sz, effective_page);
-        uint64_t s_end = r_end + align_up(second_sz, effective_page);
-        cursor = s_end;
+        uint32_t kernel_sz = 0, ramdisk_sz = 0, second_sz = 0, page_sz = 0;
+        if (!reader.read_u32_le(8, kernel_sz) ||
+            !reader.read_u32_le(16, ramdisk_sz) ||
+            !reader.read_u32_le(24, second_sz) ||
+            !reader.read_u32_le(36, page_sz)) {
+            report.add(CheckLevel::FAIL, "BOOT_HDR_READ_ERR",
+                       "Gagal membaca field boot header v0-v2");
+            return;
+        }
+
+        report.add(CheckLevel::PASS, "BOOT_MAGIC",
+                   "Terdeteksi Android boot/recovery (header_version=" +
+                   std::to_string(hdr_ver) + ", kernel=" + std::to_string(kernel_sz) +
+                   " B, ramdisk=" + std::to_string(ramdisk_sz) + " B)");
+
+        if (page_sz == 0 || (page_sz % 512) != 0) {
+            report.add(CheckLevel::FAIL, "BOOT_PAGE_SIZE",
+                       "Page size tidak valid: " + std::to_string(page_sz));
+            return;
+        }
+
+        check_v0_v2_components(kernel_sz, ramdisk_sz, report);
+
+        cursor = align_up(1664, page_sz);
+        cursor += align_up(kernel_sz, page_sz);
+        cursor += align_up(ramdisk_sz, page_sz);
+        cursor += align_up(second_sz, page_sz);
 
         if (hdr_ver == 2) {
             uint32_t dtb_sz = 0;
             if (reader.read_u32_le(1648, dtb_sz)) {
-                cursor += align_up(dtb_sz, effective_page);
+                cursor += align_up(dtb_sz, page_sz);
             }
         }
     } else {
+        if (reader.size() < V3_V4_HEADER_SIZE) {
+            report.add(CheckLevel::FAIL, "BOOT_V3_HDR_SHORT",
+                       "Ukuran file kurang dari header boot v3/v4 (4096 byte)");
+            return;
+        }
+
         uint32_t v3_kernel_sz = 0, v3_ramdisk_sz = 0;
-        if (!reader.read_u32_le(8, v3_kernel_sz) || !reader.read_u32_le(12, v3_ramdisk_sz)) {
+        if (!reader.read_u32_le(8, v3_kernel_sz) ||
+            !reader.read_u32_le(12, v3_ramdisk_sz)) {
             report.add(CheckLevel::FAIL, "BOOT_V3_READ_ERR",
                        "Gagal membaca ukuran kernel/ramdisk v3/v4");
             return;
         }
-        effective_kernel = v3_kernel_sz;
-        effective_ramdisk = v3_ramdisk_sz;
 
-        cursor = align_up(1580, effective_page);
-        cursor += align_up(v3_kernel_sz, effective_page);
-        cursor += align_up(v3_ramdisk_sz, effective_page);
+        uint32_t sig_sz = 0;
+        if (hdr_ver >= 4 && reader.has_range(V4_SIG_SIZE_OFFSET + 4, 4)) {
+            uint32_t raw_sig = 0;
+            if (reader.read_u32_le(V4_SIG_SIZE_OFFSET + 4, raw_sig) && raw_sig <= reader.size()) {
+                sig_sz = raw_sig;
+            }
+        }
+
+        report.add(CheckLevel::PASS, "BOOT_MAGIC",
+                   "Terdeteksi Android boot/init_boot/recovery (header_version=" +
+                   std::to_string(hdr_ver) + ", kernel=" + std::to_string(v3_kernel_sz) +
+                   " B, ramdisk=" + std::to_string(v3_ramdisk_sz) +
+                   " B, boot_sig=" + std::to_string(sig_sz) + " B)");
+
+        check_v3_v4_components(v3_kernel_sz, v3_ramdisk_sz, report);
+
+        cursor = V3_V4_HEADER_SIZE;
+        cursor += align_up(v3_kernel_sz, V3_V4_PAGE_SIZE);
+        cursor += align_up(v3_ramdisk_sz, V3_V4_PAGE_SIZE);
+        if (sig_sz > 0) {
+            cursor += align_up(sig_sz, V3_V4_PAGE_SIZE);
+        }
     }
-
-    check_component_anomalies(effective_kernel, effective_ramdisk, report);
 
     if (cursor > reader.size()) {
         report.add(CheckLevel::FAIL, "BOOT_TRUNCATED_PAYLOAD",
