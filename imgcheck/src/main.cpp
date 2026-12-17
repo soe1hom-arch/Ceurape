@@ -12,9 +12,9 @@ namespace {
 
 void print_usage() {
     std::cout << "Usage:\n"
-              << "  imgcheck --fs <image_file> [--max-size <bytes>]\n"
-              << "  imgcheck --boot <image_file> [--max-size <bytes>]\n"
-              << "  imgcheck --super <image_file> [--max-size <bytes>]\n";
+              << "  Ceurape --fs <image_file> [--max-size <bytes>]\n"
+              << "  Ceurape --boot <image_file> [--max-size <bytes>]\n"
+              << "  Ceurape --super <image_file> [--max-size <bytes>]\n";
 }
 
 } // namespace
