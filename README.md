@@ -63,7 +63,7 @@ Compile dari direktori root proyek menggunakan compiler C++17:
 g++ -std=c++17 -O2 -Wall -Wextra -Iinclude \
   src/main.cpp src/reader.cpp src/verdict.cpp src/avb_footer.cpp \
   src/fs_validator.cpp src/boot_validator.cpp src/super_validator.cpp \
-  -o Ceurape
+  -o Ceurape```
 
 
 ## Local Build
