@@ -1,5 +1,6 @@
 #include "verdict.hpp"
 
+#include <cstdio>
 #include <iostream>
 
 namespace {
@@ -45,6 +46,14 @@ void Report::add(CheckLevel level, const std::string& code, const std::string& m
     items_.push_back(CheckItem{level, code, message});
 }
 
+void Report::set_meta(const ReportMeta& meta) {
+    meta_ = meta;
+}
+
+const ReportMeta& Report::meta() const {
+    return meta_;
+}
+
 FinalVerdict Report::verdict() const {
     bool has_warn = false;
     for (const auto& item : items_) {
@@ -78,6 +87,9 @@ std::string Report::verdict_label() const {
 
 void Report::print_text(const std::string& target_path) const {
     std::cout << "Target  : " << target_path << "\n";
+    if (!meta_.detected_type.empty()) {
+        std::cout << "Format  : " << meta_.detected_type << "\n";
+    }
     std::cout << "Verdict : " << verdict_label() << "\n";
     std::cout << "Checks  :\n";
     for (const auto& item : items_) {
@@ -92,6 +104,13 @@ void Report::print_json(const std::string& target_path, const std::string& mode)
     std::cout << "  \"mode\": \"" << json_escape(mode) << "\",\n";
     std::cout << "  \"verdict\": \"" << json_escape(verdict_label()) << "\",\n";
     std::cout << "  \"exit_code\": " << exit_code() << ",\n";
+    std::cout << "  \"metadata\": {\n";
+    std::cout << "    \"detected_type\": \"" << json_escape(meta_.detected_type) << "\",\n";
+    std::cout << "    \"file_size\": " << meta_.file_size << ",\n";
+    std::cout << "    \"max_size\": " << meta_.max_size << ",\n";
+    std::cout << "    \"logical_size\": " << meta_.logical_size << ",\n";
+    std::cout << "    \"parsed_end\": " << meta_.parsed_end << "\n";
+    std::cout << "  },\n";
     std::cout << "  \"checks\": [\n";
     for (size_t i = 0; i < items_.size(); ++i) {
         const auto& item = items_[i];
