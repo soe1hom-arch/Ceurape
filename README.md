@@ -33,13 +33,13 @@ A C++17 integrity and structure validator for Android firmware partition images 
 │   └── workflows/
 │       └── build.yml
 ├── imangecheck/
-|   └── include/
+│   └── include/
 │       └── boot_validator.hpp
 │       └── fs_validator.hpp
 │       └── reader.hpp
 │       └── super_validator.hpp
 │       └── verdict.hpp
-|   └── src/
+│   └── src/
 │       └── boot_validator.cpp
 │       └── fs_validator.cpp
 │       └── main.cpp
@@ -48,8 +48,8 @@ A C++17 integrity and structure validator for Android firmware partition images 
 │       └── verdict.cpp
 ├── Makefile
 ├── scripts/
-|   └── check_image.sh
-|
+│   └── check_image.sh
+│
 └── README.md
 ```
 
@@ -79,4 +79,4 @@ bash
 
 ## License
 
-License [Apache 2.0](https://github.com/soe1hom-arch/imgcheck/blob/main/LICENSE)
+License [Apache 2.0](https://github.com/soe1hom-arch/Ceurape/blob/main/LICENSE)
