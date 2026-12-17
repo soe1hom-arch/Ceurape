@@ -1,4 +1,5 @@
 #include "fs_validator.hpp"
+#include "avb_footer.hpp"
 
 #include <string>
 #include <vector>
@@ -241,6 +242,7 @@ void validate_ext4(BinaryReader& reader, const FsCheckOptions& opts, ReportMeta&
     }
 
     check_max_size(reader.size(), opts.max_part_size, report);
+    check_avb_footer(reader, report);
 }
 
 void validate_erofs(BinaryReader& reader, const FsCheckOptions& opts, ReportMeta& meta, Report& report) {
@@ -298,6 +300,7 @@ void validate_erofs(BinaryReader& reader, const FsCheckOptions& opts, ReportMeta
     }
 
     check_max_size(reader.size(), opts.max_part_size, report);
+    check_avb_footer(reader, report);
 }
 
 void validate_f2fs(BinaryReader& reader, const FsCheckOptions& opts, ReportMeta& meta, Report& report) {
@@ -350,6 +353,7 @@ void validate_f2fs(BinaryReader& reader, const FsCheckOptions& opts, ReportMeta&
     }
 
     check_max_size(reader.size(), opts.max_part_size, report);
+    check_avb_footer(reader, report);
 }
 
 } // namespace
