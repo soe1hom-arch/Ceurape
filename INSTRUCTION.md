@@ -51,9 +51,8 @@ echo "Exit code: $?"`
 ## Kompilasi (Build)
 
 
-`cd ~/Ceurape
-g++ -std=c++17 -O2 -Wall -Wextra -Iinclude \
-  src/main.cpp src/reader.cpp src/verdict.cpp \
+`g++ -std=c++17 -O2 -Wall -Wextra -Iinclude \
+  src/main.cpp src/reader.cpp src/verdict.cpp src/avb_footer.cpp \
   src/fs_validator.cpp src/boot_validator.cpp src/super_validator.cpp \
   -o Ceurape`
 
