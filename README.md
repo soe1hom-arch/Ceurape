@@ -55,12 +55,24 @@ A C++17 structural and integrity validator that checks unpacked or repacked Andr
 ```
 
 
+## Build
+
+Compile dari direktori root proyek menggunakan compiler C++17:
+
+```bash
+g++ -std=c++17 -O2 -Wall -Wextra -Iinclude \
+  src/main.cpp src/reader.cpp src/verdict.cpp src/avb_footer.cpp \
+  src/fs_validator.cpp src/boot_validator.cpp src/super_validator.cpp \
+  -o Ceurape
+
+
 ## Local Build
 
 #### Linux / Termux. 
 
 bash
 `make clean && make`
+
 ### Running the Binary
 `./Ceurape --fs /path/to/system.img`
 `./Ceurape --fs /path/to/system.img --max-size 2147483648`
