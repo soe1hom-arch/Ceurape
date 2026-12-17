@@ -1,4 +1,5 @@
 #include "boot_validator.hpp"
+#include "avb_footer.hpp"
 
 #include <string>
 #include <vector>
@@ -170,6 +171,7 @@ void validate_android_boot(BinaryReader& reader, const BootCheckOptions& opts, R
     }
 
     check_max_size(reader.size(), opts.max_img_size, report);
+    check_avb_footer(reader, report);
 }
 
 void validate_vendor_boot(BinaryReader& reader, const BootCheckOptions& opts, ReportMeta& meta, Report& report) {
@@ -229,6 +231,7 @@ void validate_vendor_boot(BinaryReader& reader, const BootCheckOptions& opts, Re
                            std::to_string(reader.size()) + ")");
             }
             check_max_size(reader.size(), opts.max_img_size, report);
+            check_avb_footer(reader, report);
             return;
         }
     }
@@ -251,6 +254,7 @@ void validate_vendor_boot(BinaryReader& reader, const BootCheckOptions& opts, Re
     }
 
     check_max_size(reader.size(), opts.max_img_size, report);
+    check_avb_footer(reader, report);
 }
 
 } // namespace
