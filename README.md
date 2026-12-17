@@ -7,17 +7,20 @@ A C++17 integrity and structure validator for Android firmware partition images 
 ## Features
 
 - **Bounds-Checked Binary Reader (`BinaryReader`)**: Verifies `offset + length <= file_size` on reads to detect truncated files and prevent out-of-bounds access.
-- **Filesystem & Sparse Family (`--fs`)**:
-  - **Android Sparse (`0xed26ff3a`)**: Validates header fields, block size, chunk headers (`RAW`, `FILL`, `DONT_CARE`, `CRC32`), and total chunk block counts against the header.
-  - **EXT4 (`0xef53` at `0x438`)**: Checks block size, block counts, and image size against the declared filesystem size.
-  - **EROFS (`0xe0f5e1e2` at `0x400`)**: Checks `blkszbits`, block counts, and image size against the EROFS superblock.
-  - **F2FS (`0xf2f52010` at `0x400`)**: Checks `log_blocksize`, block counts, and image size against the F2FS superblock.
-- **Boot Family (`--boot`)**:
-  - Detects `ANDROID!` (`boot`, `init_boot`, `recovery`) and `VNDRBOOT` (`vendor_boot`) headers, validates page sizes, and checks component bounds against file size.
-- **Super Family (`--super`)**:
-  - Detects LP geometry (`gDla` / `0x67446c61`) and LP metadata (`0PL0` / `0x30504c30`), verifies metadata bounds, and reports counts for partitions, extents, groups, and block devices.
-- **Verdicts & Exit Codes**:
-  - `SAFE_CANDIDATE` -> exit code `0`
+
+- **Filesystem & Sparse Family (`--fs`)**:  **Android Sparse (`0xed26ff3a`)**: Validates header fields, block size, chunk headers (`RAW`, `FILL`, `DONT_CARE`, `CRC32`), and total chunk block counts against the header.
+
+- **EXT4 (`0xef53` at `0x438`)**: Checks block size, block counts, and image size against the declared filesystem size.
+
+- **EROFS (`0xe0f5e1e2` at `0x400`)**: Checks `blkszbits`, block counts, and image size against the EROFS superblock.
+
+- **F2FS (`0xf2f52010` at `0x400`)**: Checks `log_blocksize`, block counts, and image size against the F2FS superblock.
+
+- **Boot Family (`--boot`)**: Detects `ANDROID!` (`boot`, `init_boot`, `recovery`) and `VNDRBOOT` (`vendor_boot`) headers, validates page sizes, and checks component bounds against file size.
+
+- **Super Family (`--super`)**: Detects LP geometry (`gDla` / `0x67446c61`) and LP metadata (`0PL0` / `0x30504c30`), verifies metadata bounds, and reports counts for partitions, extents, groups, and block devices.
+
+- **Verdicts & Exit Codes**: `SAFE_CANDIDATE` -> exit code `0`
   - `CAUTION` -> exit code `1`
   - `UNSAFE` -> exit code `2`
 
@@ -30,7 +33,7 @@ A C++17 integrity and structure validator for Android firmware partition images 
 ├── .github/
 │   └── workflows/
 │       └── build.yml
-├── imangecheck/
+├── Ceurape/
 │   └── include/
 │       └── boot_validator.hpp
 │       └── fs_validator.hpp
